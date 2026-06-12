@@ -1,0 +1,1 @@
+"""Video Clipper AI Application."""
