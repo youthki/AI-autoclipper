@@ -14,17 +14,19 @@ router = APIRouter(prefix="/api/v1/search", tags=["search"])
 
 @router.post("", response_model=SearchResponse)
 async def search(request: SearchRequest, db: AsyncSession = Depends(get_db)):
-    """自然语言搜索 — 文本语义检索."""
+    """混合搜索 — 语义 + 关键词融合检索."""
     if not request.video_id:
         raise HTTPException(status_code=400, detail="请选择视频后再搜索")
     video = await video_service.get_video(db, request.video_id)
     if not video:
         raise HTTPException(status_code=404, detail="Video not found")
 
+    kw_weight = request.keyword_weight if request.keyword_weight >= 0 else None
     results = await rag_chain.search(
         query=request.query,
         video_id=request.video_id,
         top_k=request.top_k,
+        keyword_weight=kw_weight,
         use_llm_rerank=request.use_llm_rerank,
     )
 

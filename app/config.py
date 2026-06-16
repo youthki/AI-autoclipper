@@ -91,6 +91,7 @@ class Settings(BaseSettings):
     audio_memory_threshold_mb: float = 200.0  # 音频内存处理上限(MB)，超过则落盘
     text_embedding_batch_size: int = 6         # 文本向量化批量大小(DashScope限制≤10)
     embedding_api_timeout: int = 120           # Embedding API 超时(秒)
+    search_keyword_weight: float = 0.7          # 搜索关键词权重 (BM25精确匹配)，语义权重=1-此项
 
     @property
     def database_url(self) -> str:
