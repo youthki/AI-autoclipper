@@ -60,7 +60,7 @@ _VISUAL_FIELDS = [
 ]
 
 # Collection → 期望维度的映射
-_EXPECTED_DIM = {TEXT_COLLECTION: TEXT_DIM, VISUAL_COLLECTION: VISUAL_DIM}
+_EXPECTED_DIM = {TEXT_COLLECTION: TEXT_DIM}
 
 
 def _build_schema(client: MilvusClient, fields: list[dict]) -> object:
@@ -166,7 +166,6 @@ class EmbeddingService:
 
         configs = [
             (TEXT_COLLECTION, _TEXT_FIELDS, "embedding"),
-            (VISUAL_COLLECTION, _VISUAL_FIELDS, "embedding"),
         ]
 
         for name, fields, vector_field in configs:
