@@ -290,6 +290,20 @@ async def extract_single_segment(
     return await asyncio.to_thread(_run)
 
 
+async def compress_segment(input_path: str, output_path: str) -> str:
+    """压缩视频片段: libx264 crf=28 slow，用于体积>100MB的片段兜底."""
+    code, _, stderr = await _run_ffmpeg([
+        "-i", input_path,
+        "-vcodec", "libx264",
+        "-crf", "28",
+        "-preset", "slow",
+        output_path,
+    ])
+    if code != 0:
+        raise RuntimeError(f"FFmpeg compress_segment failed: {stderr[-500:]}")
+    return output_path
+
+
 async def probe_video_duration(presigned_url: str) -> float:
     """探测视频时长."""
     rc, _, stderr = await _run_ffmpeg([
