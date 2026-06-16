@@ -44,6 +44,10 @@ class Settings(BaseSettings):
     vl_model: str = "qwen3-vl-embedding"
     vl_dim: int = 2560
 
+    # ── Qwen3-VL Flash 视频理解配置 ──
+    vl_flash_model: str = "qwen3-vl-flash"   # 视频理解模型 (输出文本标签)
+    segment_max_size_mb: int = 100            # 视频片段最大体积(MB)，超过则压缩
+
     # ── 旧 Embedding 配置 (text-embedding-3-small, 保留兼容) ──
     embedding_api_key: str = ""
     embedding_base_url: str = "https://api.openai.com/v1"
