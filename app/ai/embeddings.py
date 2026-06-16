@@ -416,7 +416,7 @@ class EmbeddingService:
         )
         return [
             {field: hit["entity"].get(field) for field in output_fields}
-            | {"score": hit["distance"]}
+            | {"score": round(max(0.0, 1.0 - hit["distance"]), 4)}
             for hit in results[0]
         ]
 
