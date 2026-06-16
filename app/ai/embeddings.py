@@ -160,7 +160,7 @@ class EmbeddingService:
         self._client = MilvusClient(uri=uri)
 
     async def ensure_collection(self) -> None:
-        """创建或加载两个 Collection。维度变更时自动重建。"""
+        """创建或加载 Collection。schema 变更(维度/字段)时自动重建。"""
         if not self._client:
             return
 
@@ -170,16 +170,23 @@ class EmbeddingService:
 
         for name, fields, vector_field in configs:
             expected_dim = _EXPECTED_DIM.get(name)
+            expected_field_names = {f["field_name"] for f in fields}
             if self._client.has_collection(name):
                 desc = self._client.describe_collection(name)
+                existing_field_names = {f.get("name") for f in desc.get("fields", [])}
                 existing_dim = None
                 for f in desc.get("fields", []):
                     if f.get("name") == vector_field:
                         existing_dim = f.get("params", {}).get("dim")
                         break
-                if existing_dim and existing_dim != expected_dim:
-                    logger.warning(f"Collection '{name}' dim mismatch "
-                                   f"(existing={existing_dim}, expected={expected_dim}), recreating...")
+                schema_changed = (
+                    (existing_dim and existing_dim != expected_dim)
+                    or not expected_field_names.issubset(existing_field_names)
+                )
+                if schema_changed:
+                    missing = expected_field_names - existing_field_names
+                    detail = f"dim {existing_dim}→{expected_dim}" if (existing_dim and existing_dim != expected_dim) else f"missing fields {missing}"
+                    logger.warning(f"Collection '{name}' schema changed ({detail}), recreating...")
                     self._client.drop_collection(name)
                 else:
                     self._client.load_collection(name)
