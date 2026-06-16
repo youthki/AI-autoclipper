@@ -14,7 +14,7 @@
 | 🎙️ **ASR 语音转写** | 基于阿里云 DashScope Paraformer，自动将视频语音转为带时间轴的文本 |
 | 🧠 **语义分析** | LLM 驱动的话题分割、关键词提取、情感峰值检测 |
 | 🔥 **高光检测** | 融合 LLM 语义分析 + 关键词匹配，自动标记精彩片段 |
-| 🔍 **多模态搜索** | 双路向量检索（文本 + 视觉） + LLM 重排序，自然语言搜视频片段 |
+| 🔍 **混合搜索** | 语义向量 + BM25 关键词加权融合 + LLM 重排序，自然语言搜视频片段 |
 | ✂️ **智能切片** | 流式切片生成（纯视频 MP4 + 音频 MP3 + SRT 字幕），全程不落盘 |
 | 🎥 **在线播放** | FFmpeg 实时转码 H.264，浏览器直接播放 |
 
@@ -46,17 +46,19 @@
 ### AI Pipeline
 
 ```
-视频上传 → 音频提取 → ASR 转写 → 文本向量化(text-embedding-v3)
-                    → 视频片段提取 → 视觉向量化(qwen3-vl-embedding)
+视频上传 → 音频提取 → ASR 转写 → 文本向量化(text-embedding-v3, 1024-dim)
+                    → 视频片段提取 → qwen3-vl-flash 理解 → 标签文本向量化
                     → 语义分析(LLM) → 高光检测 → 完成
 ```
 
-### 多模态搜索流程
+### 混合搜索流程
 
 ```
-自然语言查询 → 双路向量化 (文本 + 视觉)
-            → Milvus 双路检索 + 加权融合
-            → LLM 重排序 → Top-K 结果
+自然语言查询 → text-embedding-v3 向量化 → Milvus 语义搜索
+                                         → BM25 关键词匹配
+                                         → 加权融合(默认 3:7)
+                                         → 过滤低分(默认<50%)
+                                         → LLM 重排序 → Top-K 结果
 ```
 
 ---
@@ -93,8 +95,13 @@ cp .env.example .env
 | `MILVUS_HOST` / `MILVUS_PORT` | Milvus 向量数据库 |
 | `ASR_API_KEY` | 阿里云 DashScope API Key（Paraformer ASR） |
 | `LLM_API_KEY` / `LLM_BASE_URL` | LLM 配置（兼容 OpenAI 格式，支持 DeepSeek） |
-| `VL_API_KEY` | Qwen3-VL Embedding API Key（多模态向量） |
-| `EMBEDDING_API_KEY` | 文本 Embedding API Key |
+| `EMBEDDING_API_KEY` | 文本 Embedding API Key（text-embedding-v3） |
+| `VL_API_KEY` | DashScope API Key（VL Flash 视频理解复用） |
+| `VL_FLASH_MODEL` | 视频理解模型（默认 qwen3-vl-flash） |
+| `SEGMENT_MAX_SIZE_MB` | 视频片段最大体积(MB)，超过则压缩 |
+| `SEARCH_KEYWORD_WEIGHT` | BM25 关键词权重（默认 0.7，语义=0.3） |
+| `SEARCH_TOP_K` | 搜索返回最大条数（默认 10） |
+| `SEARCH_MIN_SCORE` | 搜索最低分数阈值（默认 0.5） |
 | `FFMPEG_PATH` | FFmpeg 可执行文件路径 |
 
 ### 3. 启动服务
@@ -166,7 +173,7 @@ uvicorn app.main:app --reload --port 8000
 
 | 方法 | 路径 | 说明 |
 |------|------|------|
-| `POST` | `/api/v1/search` | 多模态自然语言搜索 |
+| `POST` | `/api/v1/search` | 混合搜索（语义 + BM25 关键词） |
 | `GET` | `/api/v1/search/suggestions` | 搜索建议 |
 
 ---
@@ -182,10 +189,10 @@ uvicorn app.main:app --reload --port 8000
 │   ├── ai/                     # AI 核心模块
 │   │   ├── asr.py              # ASR 语音转写 (DashScope Paraformer)
 │   │   ├── analyzer.py         # 语义分析 (LLM Agent)
-│   │   ├── embeddings.py       # 多模态向量服务 (text + visual)
+│   │   ├── embeddings.py       # 向量服务 (text-embedding-v3 + VL Flash)
 │   │   ├── highlight.py        # 高光检测 Pipeline
 │   │   ├── clipper.py          # 切片生成器 (流式)
-│   │   └── rag.py              # RAG 搜索链 (双路检索 + 重排序)
+│   │   └── rag.py              # RAG 搜索链 (语义+BM25融合 + 重排序)
 │   ├── api/                    # API 路由
 │   │   ├── videos.py           # 视频管理
 │   │   ├── clips.py            # 切片管理
@@ -234,9 +241,9 @@ uvicorn app.main:app --reload --port 8000
 | API | 模型 | 用途 |
 |-----|------|------|
 | DashScope | Paraformer | ASR 语音转写 |
-| DashScope | Qwen3-VL-Embedding | 多模态向量化（文本+视觉同一空间） |
-| OpenAI 兼容 | text-embedding-v3 | 文本向量化 |
-| OpenAI 兼容 | GPT-4o-mini / DeepSeek-V4 | 语义分析 & 搜索重排序 |
+| DashScope | Qwen3-VL-Flash | 视频画面理解 → 标签文本 |
+| DashScope | text-embedding-v3 | 文本向量化（1024-dim） |
+| OpenAI 兼容 | DeepSeek-V4 | 语义分析 & 搜索重排序 |
 
 ---
 
@@ -262,9 +269,10 @@ pytest
 
 - **全流式处理**：上传、处理、切片生成全程流式，不落盘，低内存占用
 - **异步架构**：FastAPI + asyncio + Redis 任务队列，高并发处理
-- **双路向量检索**：文本（1024维）+ 视觉（2560维）独立建模，加权融合
+- **视频理解**：qwen3-vl-flash 理解画面 → 密集标签文本 → text-embedding-v3 向量化
+- **混合搜索**：语义向量 + BM25 关键词加权融合，精确匹配与语义理解兼顾
 - **LLM 重排序**：搜索结果经 LLM 理解查询意图后重新打分，提升相关性
-- **流水线向量化**：FFmpeg 提取视频片段 → Qwen3-VL Embedding 向量化，边提取边发送
+- **低分过滤**：低于阈值的搜索结果自动过滤，保证结果质量
 - **优雅降级**：各服务独立连接，单一服务不可用时不影响其他功能
 - **容器化部署**：Docker Compose 一键启动全部服务
 
