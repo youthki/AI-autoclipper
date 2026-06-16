@@ -425,12 +425,14 @@ class EmbeddingService:
             return 0
         try:
             result = self._client.delete(
-                collection_name=VISUAL_COLLECTION, filter=f"video_id == {video_id}")
+                collection_name=TEXT_COLLECTION,
+                filter=f"video_id == {video_id} and source_type == \"visual\"",
+            )
             deleted = result.get("delete_count", 0) if result else 0
-            logger.info(f"删除 video_segments: video_id={video_id}, {deleted} 条")
+            logger.info(f"删除 text_segments(visual): video_id={video_id}, {deleted} 条")
             return deleted
         except Exception as e:
-            logger.warning(f"删除 video_segments 失败: {e}")
+            logger.warning(f"删除 text_segments(visual) 失败: {e}")
             return 0
 
     # ══ 搜索 ══

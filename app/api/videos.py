@@ -308,7 +308,7 @@ async def reprocess_text(video_id: int, db: AsyncSession = Depends(get_db)):
 
 @router.post("/{video_id}/reprocess/visual")
 async def reprocess_visual(video_id: int, db: AsyncSession = Depends(get_db)):
-    """补偿视觉向量：重新提取视频片段 + 视觉 Embedding，覆盖旧数据."""
+    """补偿画面向量：重新提取视频片段 + VL Flash 理解 + text-embedding-v3，覆盖旧数据."""
     from app.models.video import VideoStatus
     from app.ai.embeddings import embedding_service
     from app.utils.ffmpeg import build_segment_list
