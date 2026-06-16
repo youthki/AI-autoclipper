@@ -66,8 +66,8 @@ async def process_video(db: AsyncSession, video: Video):
         await db.commit()
         logger.info("[%s] Step 2 saved: %d transcripts to MySQL", video.original_filename, len(segments))
 
-        # Step 2.5: 视频片段提取+向量化 (边提取边发送，不落盘不上传 MinIO)
-        logger.info("[%s] Step 2.5: Video segment extraction + embedding...", video.original_filename)
+        # Step 2.5: 视频片段理解+文本向量化 (VL Flash → text-embedding-v3)
+        logger.info("[%s] Step 2.5: Video understanding + text embedding...", video.original_filename)
         try:
             presigned = await storage_service.get_presigned_url(video.minio_path)
             # 直接使用 Step 1 已获取的时长，无需再次探测
@@ -87,11 +87,11 @@ async def process_video(db: AsyncSession, video: Video):
                         video.id, presigned, video_segs,
                     )
                     elapsed = __import__('time').time() - t0
-                    logger.info("[%s] Step 2.5 OK: %d embeddings → Milvus (耗时 %.1fs, %.1fs/段)",
+                    logger.info("[%s] Step 2.5 OK: %d labels → text_segments (耗时 %.1fs, %.1fs/段)",
                                 video.original_filename, len(visual_ids),
                                 elapsed, elapsed / max(len(video_segs), 1))
                 except Exception as e:
-                    logger.warning("[%s] Step 2.5 video embedding failed: %s (continuing)",
+                    logger.warning("[%s] Step 2.5 VL Flash failed: %s (continuing)",
                                    video.original_filename, e)
         except Exception as e:
             logger.warning("[%s] Step 2.5 segment extraction failed: %s (continuing)",
@@ -106,6 +106,7 @@ async def process_video(db: AsyncSession, video: Video):
                     {"segment_index": i, "start": seg["start"], "end": seg["end"], "text": seg["text"]}
                     for i, seg in enumerate(segments)
                 ],
+                source_type="asr",
             )
             logger.info("[%s] Step 3 OK: %d embeddings inserted to Milvus", video.original_filename, len(embedding_ids))
 
