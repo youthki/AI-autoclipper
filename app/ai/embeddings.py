@@ -45,6 +45,7 @@ _TEXT_FIELDS = [
     {"field_name": "start_time", "datatype": DataType.FLOAT},
     {"field_name": "end_time", "datatype": DataType.FLOAT},
     {"field_name": "text", "datatype": DataType.VARCHAR, "max_length": 4096},
+    {"field_name": "source_type", "datatype": DataType.VARCHAR, "max_length": 20},
     {"field_name": "embedding", "datatype": DataType.FLOAT_VECTOR, "dim": TEXT_DIM},
 ]
 
@@ -207,7 +208,7 @@ class EmbeddingService:
     # ══ 插入: 文本向量 (text-embedding-v3) ══
 
     async def insert_transcripts(
-        self, video_id: int, segments: list[dict]
+        self, video_id: int, segments: list[dict], source_type: str = "asr"
     ) -> list[int]:
         """ASR 转录段 → text-embedding-v3 → text_segments (1024-dim)."""
         if not segments:
@@ -227,6 +228,7 @@ class EmbeddingService:
                 "start_time": s.get("start", s.get("start_time", 0)),
                 "end_time": s.get("end", s.get("end_time", 0)),
                 "text": s["text"],
+                "source_type": source_type,
                 "embedding": embeddings[i],
             })
 
@@ -383,7 +385,7 @@ class EmbeddingService:
             return []
         return self._search_collection(
             TEXT_COLLECTION, query_vec, video_id, top_k,
-            ["video_id", "segment_index", "start_time", "end_time", "text"],
+            ["video_id", "segment_index", "start_time", "end_time", "text", "source_type"],
         )
 
     async def search_visual(
