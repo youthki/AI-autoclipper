@@ -1,12 +1,11 @@
-"""多模态 Embedding 服务 — 文本(text-embedding-v3) + 视觉(qwen3-vl-embedding).
+"""Embedding 服务 — text-embedding-v3 文本向量化 + qwen3-vl-flash 视频理解.
 
-两个独立模型、两个独立 Milvus Collection：
-- text_segments  (1024-dim) ← text-embedding-v3 (OpenAI 兼容 API)
-- video_segments  (2560-dim) ← qwen3-vl-embedding (DashScope 原生 API)
+Milvus Collection:
+- text_segments (1024-dim) ← text-embedding-v3 (OpenAI 兼容 API)
+  存 ASR 转录 (source_type="asr") 和画面标签 (source_type="visual")
 """
 
 import asyncio
-import base64
 import logging
 
 import httpx
@@ -16,15 +15,10 @@ from app.config import settings
 
 logger = logging.getLogger(__name__)
 
-# ── 双维度 ──
+# ── 维度 ──
 TEXT_DIM = settings.embedding_dim       # text-embedding-v3: 1024
-VISUAL_DIM = settings.vl_dim           # qwen3-vl-embedding: 2560
-
-# DashScope 原生多模态 embedding 端点
-VL_URL = settings.vl_base_url
 
 TEXT_COLLECTION = "text_segments"
-VISUAL_COLLECTION = "video_segments"
 
 INDEX_PARAMS = {
     "index_type": "IVF_FLAT",
@@ -47,16 +41,6 @@ _TEXT_FIELDS = [
     {"field_name": "text", "datatype": DataType.VARCHAR, "max_length": 4096},
     {"field_name": "source_type", "datatype": DataType.VARCHAR, "max_length": 20},
     {"field_name": "embedding", "datatype": DataType.FLOAT_VECTOR, "dim": TEXT_DIM},
-]
-
-_VISUAL_FIELDS = [
-    {"field_name": "id", "datatype": DataType.INT64, "is_primary": True, "auto_id": True},
-    {"field_name": "video_id", "datatype": DataType.INT64},
-    {"field_name": "segment_index", "datatype": DataType.INT64},
-    {"field_name": "start_time", "datatype": DataType.FLOAT},
-    {"field_name": "end_time", "datatype": DataType.FLOAT},
-    {"field_name": "clip_path", "datatype": DataType.VARCHAR, "max_length": 512},
-    {"field_name": "embedding", "datatype": DataType.FLOAT_VECTOR, "dim": VISUAL_DIM},
 ]
 
 # Collection → 期望维度的映射
@@ -89,7 +73,6 @@ class EmbeddingService:
 
     def __init__(self):
         self._vl_key = settings._vl_api_key
-        self._vl_model = settings.vl_model
         self._client: MilvusClient | None = None
         self._ready = False
 
@@ -127,31 +110,6 @@ class EmbeddingService:
             batch = texts[offset:offset + batch_size]
             all_embeddings.extend(await self._embed_text_batch(batch))
         return all_embeddings
-
-    # ══ VL Embedding (qwen3-vl-embedding, DashScope 原生) ══
-
-    async def _embed_vl_one(self, content: dict) -> list[float]:
-        """发送单个内容到 VL embedding API."""
-        async with httpx.AsyncClient(timeout=self.embed_timeout) as client:
-            resp = await client.post(
-                VL_URL,
-                headers={
-                    "Authorization": f"Bearer {self._vl_key}",
-                    "Content-Type": "application/json",
-                },
-                json={"model": self._vl_model, "input": {"contents": [content]}},
-            )
-            resp.raise_for_status()
-            data = resp.json()
-        return data["output"]["embeddings"][0]["embedding"]
-
-    async def embed_query_vl(self, text: str) -> list[float]:
-        """查询文本 → VL 向量 (用于跨模态视觉搜索)."""
-        return await self._embed_vl_one({"text": text})
-
-    async def embed_video_b64(self, video_b64: str) -> list[float]:
-        """视频 base64 → VL 向量."""
-        return await self._embed_vl_one({"video": video_b64})
 
     # ══ Milvus 连接 ══
 

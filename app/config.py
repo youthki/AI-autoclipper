@@ -37,12 +37,8 @@ class Settings(BaseSettings):
     llm_base_url: str = "https://api.openai.com/v1"
     llm_model: str = "gpt-4o-mini"
 
-    # ── Qwen3-VL Embedding 配置 (多模态: 文本+图像 → 同一向量空间) ──
-    # API: DashScope 原生多模态 embedding 端点
-    vl_api_key: str = ""
-    vl_base_url: str = "https://dashscope.aliyuncs.com/api/v1/services/embeddings/multimodal-embedding/multimodal-embedding"
-    vl_model: str = "qwen3-vl-embedding"
-    vl_dim: int = 2560
+    # ── VL API Key (DashScope 通用) ──
+    vl_api_key: str = ""                        # DashScope API Key (ASR/VL Flash 共用)
 
     # ── Qwen3-VL Flash 视频理解配置 ──
     vl_flash_model: str = "qwen3-vl-flash"   # 视频理解模型 (输出文本标签)
@@ -91,9 +87,7 @@ class Settings(BaseSettings):
     max_video_size_mb: int = 2048
     video_segment_duration: float = 5.0
     video_segment_interval: float = 5.0   # 间隔=时长则无缝，间隔>时长则有遗漏
-    embedding_max_concurrent: int = 5     # 视频 embedding API 最大并发数
-    search_text_weight: float = 0.7       # 搜索默认文本权重 (语义匹配)
-    search_visual_weight: float = 0.3     # 搜索默认视觉权重 (画面匹配)
+    embedding_max_concurrent: int = 5     # VL Flash 视频理解最大并发数
     audio_memory_threshold_mb: float = 200.0  # 音频内存处理上限(MB)，超过则落盘
     text_embedding_batch_size: int = 6         # 文本向量化批量大小(DashScope限制≤10)
     embedding_api_timeout: int = 120           # Embedding API 超时(秒)
