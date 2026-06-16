@@ -112,11 +112,16 @@ class RAGSearchChain:
                     max(c["semantic_score"] for c in candidates),
                     max(c["keyword_score"] for c in candidates))
 
-        # 4. 排序 + LLM 重排序（可选）
-        if use_llm_rerank:
+        # 4. 过滤低分 + 排序
+        min_score = settings.search_min_score
+        candidates = [c for c in candidates if c["score"] >= min_score]
+
+        if use_llm_rerank and candidates:
             candidates.sort(key=lambda x: x["score"], reverse=True)
             reranked = await self._llm_rerank(query, candidates[: top_k * 2], top_k)
-            return reranked
+            # LLM 重排序后也过滤
+            reranked = [r for r in reranked if r["score"] >= min_score]
+            return reranked[:top_k]
 
         candidates.sort(key=lambda x: x["score"], reverse=True)
         return candidates[:top_k]

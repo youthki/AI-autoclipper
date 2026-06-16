@@ -92,6 +92,8 @@ class Settings(BaseSettings):
     text_embedding_batch_size: int = 6         # 文本向量化批量大小(DashScope限制≤10)
     embedding_api_timeout: int = 120           # Embedding API 超时(秒)
     search_keyword_weight: float = 0.7          # 搜索关键词权重 (BM25精确匹配)，语义权重=1-此项
+    search_top_k: int = 10                       # 搜索返回最大数量
+    search_min_score: float = 0.5                # 搜索最低分数阈值，低于此分数的结果过滤
 
     @property
     def database_url(self) -> str:
