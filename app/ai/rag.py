@@ -1,6 +1,5 @@
-"""RAG 搜索链 — 自然语言查询 → 双路向量检索 → LLM 重排序."""
+"""RAG 搜索链 — 自然语言查询 → 文本向量检索 → LLM 重排序."""
 
-import asyncio
 import json
 import logging
 
@@ -17,24 +16,24 @@ LLM_RERANK_PROMPT = """你是视频内容检索专家。根据用户的自然语
 每个候选片段包含:
 - 序号 (index)
 - 时间范围 (start-end)
-- 来源 (text=语音转录文本匹配, visual=画面匹配, both=两者都有)
+- 来源 (asr=语音转录文本匹配, visual=画面标签匹配)
 - 向量相似度 (score, 仅供参考)
-- 语音转录文本 (如果有)
+- 文本内容
 
 要求:
 1. 根据查询意图判断哪些片段最相关
-2. 综合考虑: 文本内容是否匹配、时间位置是否合理、画面匹配是否有意义
+2. 综合考虑: 文本内容是否匹配、时间位置是否合理
 3. 返回 JSON: {"ranked": [{"index": 序号, "reason": "一句话理由", "score": 0.0~1.0 相关度}]}
 4. 按相关度从高到低排列，不相关的不要放入
 5. 只返回 JSON，不要其他内容"""
 
 
 class RAGSearchChain:
-    """多模态搜索 + LLM 重排序.
+    """文本语义搜索 + LLM 重排序.
 
     Flow:
-    1. 查询文本 → Qwen3-VL-Embedding → 查询向量
-    2. 双路 Milvus 搜索 (text_segments + video_segments) → 加权融合
+    1. 查询文本 → text-embedding-v3 → 查询向量
+    2. 单路 Milvus 搜索 (text_segments, 1024-dim)
     3. LLM 重排序 → top_k 返回
     """
 
@@ -51,46 +50,18 @@ class RAGSearchChain:
         query: str,
         video_id: int | None = None,
         top_k: int = 10,
-        audio_weight: float = 0.5,
-        video_weight: float = 0.5,
         use_llm_rerank: bool = True,
     ) -> list[dict]:
-        # 1. 查询双模型向量化 (并行)
-        text_vec = None
-        visual_vec = None
-
-        async def _embed_text():
-            vecs = await embedding_service.embed_texts([query])
-            return vecs[0] if vecs else None
-
-        async def _embed_visual():
-            return await embedding_service.embed_query_vl(query)
-
-        tasks = []
-        if audio_weight > 0:
-            tasks.append(_embed_text())
-        if video_weight > 0:
-            tasks.append(_embed_visual())
-
-        if not tasks:
+        """单路文本搜索: 查询 → text-embedding-v3 → text_segments → LLM重排序."""
+        # 1. 查询向量化
+        vecs = await embedding_service.embed_texts([query])
+        query_vec = vecs[0] if vecs else None
+        if not query_vec:
             return []
 
-        results = await asyncio.gather(*tasks)
-        idx = 0
-        if audio_weight > 0:
-            text_vec = results[idx]
-            idx += 1
-        if video_weight > 0:
-            visual_vec = results[idx]
-
-        # 2. 双路搜索 + 加权融合
-        candidates = await embedding_service.search_both(
-            text_vec=text_vec,
-            visual_vec=visual_vec,
-            video_id=video_id,
-            text_weight=audio_weight,
-            visual_weight=video_weight,
-            top_k=top_k * 2,
+        # 2. 单路搜索
+        candidates = await embedding_service.search_text(
+            query_vec, video_id, top_k * 2
         )
         if not candidates:
             return []
